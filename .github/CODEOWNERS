@@ -1,0 +1,11 @@
+# .github/CODEOWNERS — кто должен одобрить изменения (работает вместе с ruleset на ветку main,
+# где включено «Require a pull request before merging» + «Require review from Code Owners»).
+# Замените @Damik42 на свой логин.
+
+# По умолчанию любой файл — ваш: код, функции, netlify.toml, package.json, сам этот файл.
+*                       @Damik42
+
+# Контент, который правит клиент через /admin/, — без владельца: такие PR Decap публикует сам.
+# Строка без владельца снимает требование одобрения для этого пути.
+/src/data/*.json
+/src/assets/uploads/

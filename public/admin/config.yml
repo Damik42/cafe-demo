@@ -1,0 +1,91 @@
+# public/admin/config.yml — что клиент может редактировать в /admin/.
+# Каждое сохранение = коммит в GitHub → Netlify сам пересобирает сайт (≈1 минута).
+
+backend:
+  name: git-gateway        # вход через Netlify Identity, GitHub-аккаунт клиенту не нужен
+  branch: main
+
+# ВАЖНО ПРО БЕЗОПАСНОСТЬ: Git Gateway даёт вошедшему в /admin/ запись во ВЕСЬ репозиторий,
+# а не только в поля ниже. Кто узнал пароль клиента — может поменять код функции брони и netlify.toml.
+# Надёжная защита (вариант Б в отчёте): правки идут через pull request, а изменения кода
+# требуют вашего одобрения (ruleset + .github/CODEOWNERS). Для этого раскомментируйте строку ниже.
+# Клиент увидит в /admin/ вкладку «Workflow»: Черновик → Готово → Опубликовать.
+# publish_mode: editorial_workflow
+
+# Локальное редактирование без входа: в одном терминале `npm run cms`, в другом `npm run dev`,
+# затем http://localhost:4321/admin/. На боевом сайте эта опция игнорируется.
+local_backend: true
+
+locale: ru
+
+# Картинки кладём в src/assets/uploads — оттуда Astro делает WebP/AVIF нужных размеров.
+media_folder: src/assets/uploads
+public_folder: /src/assets/uploads
+
+collections:
+  - name: content
+    label: Содержимое сайта
+    files:
+      # ---------- Меню ----------
+      - name: menu
+        label: Меню и цены
+        file: src/data/menu.json
+        fields:
+          - name: categories
+            label: Категории
+            label_singular: категорию
+            widget: list
+            summary: "{{fields.title}}"
+            fields:
+              - { name: title, label: Название категории, widget: string }
+              - name: items
+                label: Блюда
+                label_singular: блюдо
+                widget: list
+                summary: "{{fields.name}} — {{fields.price}} ₸"
+                fields:
+                  - { name: name, label: Название, widget: string, pattern: ['^.{2,80}$', 'От 2 до 80 символов'] }
+                  - { name: description, label: Описание, widget: string, required: false }
+                  - { name: price, label: Цена (₸), widget: number, value_type: int, min: 0, max: 1000000 }
+                  - { name: weight, label: Выход (г/мл), widget: string, required: false }
+                  - { name: image, label: Фото, widget: image, required: false, choose_url: false }
+                  - { name: featured, label: Показывать на главной, widget: boolean, default: false }
+                  - { name: available, label: В наличии, widget: boolean, default: true }
+
+      # ---------- Главная ----------
+      - name: home
+        label: Главная страница
+        file: src/data/home.json
+        fields:
+          - { name: hero_title, label: Заголовок первого экрана, widget: string }
+          - { name: hero_text, label: Подзаголовок, widget: text }
+          - { name: hero_image, label: Фото первого экрана (от 1600 px по ширине), widget: image, choose_url: false }
+          - { name: about_title, label: Заголовок «О нас», widget: string }
+          - { name: about_text, label: Текст «О нас», widget: text }
+          - { name: about_image, label: Фото «О нас», widget: image, required: false, choose_url: false }
+          - { name: features, label: Преимущества, widget: list, field: { name: feature, label: Пункт, widget: string } }
+
+      # ---------- Контакты ----------
+      - name: settings
+        label: Контакты и часы работы
+        file: src/data/settings.json
+        fields:
+          - { name: name, label: Название заведения, widget: string }
+          - { name: tagline, label: Слоган, widget: string }
+          - { name: description, label: Описание для Google (до 160 символов), widget: text, pattern: ['^[\s\S]{50,160}$', 'От 50 до 160 символов'] }
+          - { name: phone, label: Телефон, widget: string, pattern: ['^\+7[\d\s]{10,14}$', 'Формат: +7 700 000 00 00'] }
+          - { name: whatsapp, label: WhatsApp (только цифры), widget: string, pattern: ['^7\d{10}$', 'Формат: 77000000000'] }
+          - { name: instagram, label: Instagram (логин без @), widget: string, required: false }
+          - { name: email, label: E-mail, widget: string, required: false }
+          - { name: city, label: Город, widget: string }
+          - { name: address, label: Адрес, widget: string }
+          - { name: lat, label: Широта (из 2ГИС), widget: number, value_type: float }
+          - { name: lng, label: Долгота (из 2ГИС), widget: number, value_type: float }
+          - { name: link_2gis, label: Ссылка на карточку в 2ГИС, widget: string, pattern: ['^https://2gis\.kz/', 'Ссылка должна начинаться с https://2gis.kz/'] }
+          - name: hours
+            label: Часы работы
+            widget: list
+            summary: "{{fields.days}}: {{fields.time}}"
+            fields:
+              - { name: days, label: Дни, widget: string }
+              - { name: time, label: Время, widget: string }

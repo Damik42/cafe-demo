@@ -1,0 +1,35 @@
+---
+// src/components/MenuItemCard.astro — карточка блюда.
+// <Picture> отдаёт WebP/AVIF нужного размера + JPEG для старых браузеров.
+import { Picture } from 'astro:assets';
+import { getUpload } from '../lib/images';
+import { formatPrice } from '../lib/format';
+
+interface Props {
+  item: { name: string; description?: string; price: number; weight?: string; image?: string };
+  eager?: boolean;
+}
+const { item, eager = false } = Astro.props;
+const img = getUpload(item.image);
+---
+<article class="flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-brand-100">
+  {img && (
+    <Picture
+      src={img}
+      alt={item.name}
+      widths={[400, 800]}
+      sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+      formats={['avif', 'webp']}
+      class="aspect-[4/3] w-full object-cover"
+      loading={eager ? 'eager' : 'lazy'}
+    />
+  )}
+  <div class="flex flex-1 flex-col p-4">
+    <div class="flex items-baseline justify-between gap-3">
+      <h3 class="font-semibold">{item.name}</h3>
+      <span class="shrink-0 font-semibold text-brand-700">{formatPrice(item.price)}</span>
+    </div>
+    {item.description && <p class="mt-1 text-sm text-ink/70">{item.description}</p>}
+    {item.weight && <p class="mt-auto pt-2 text-xs text-ink/50">{item.weight}</p>}
+  </div>
+</article>

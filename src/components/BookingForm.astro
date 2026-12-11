@@ -1,0 +1,210 @@
+---
+// src/components/BookingForm.astro — форма брони столика (v2 — после security-ревью).
+// Защита (по слоям):
+//  1) honeypot-поле "company" и метка времени — отсекают примитивных ботов;
+//  2) Cloudflare Turnstile — отсекает скрипты, которые обходят 1). Скрипт Cloudflare грузится
+//     только когда посетитель начал заполнять форму: до этого на странице нет стороннего кода,
+//     PageSpeed не страдает;
+//  3) валидация в браузере (удобство) И на сервере (безопасность — браузеру не доверяем);
+//  4) лимит отправок по IP на стороне Netlify (см. netlify/functions/booking.mjs);
+//  5) ответ сервера выводим через textContent — HTML из ответа никогда не исполняется.
+import settings from '../data/settings.json';
+import { telHref } from '../lib/format';
+
+// Публичный ключ Turnstile (site key) — НЕ секрет, он виден в HTML. Секретный ключ живёт только в функции.
+// Локально без .env подставляем тестовый ключ Cloudflare «всегда проходит»; в сборке без ключа — ошибка,
+// чтобы на боевой сайт не уехала форма, которую сервер будет отклонять.
+const TEST_SITE_KEY = '1x00000000000000000000AA';
+const siteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || (import.meta.env.DEV ? TEST_SITE_KEY : '');
+if (!siteKey) {
+  throw new Error('[BookingForm] Не задан PUBLIC_TURNSTILE_SITE_KEY (Netlify → Environment variables).');
+}
+---
+<form id="booking-form" class="grid gap-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-brand-100 sm:grid-cols-2 sm:p-6" novalidate>
+  <label class="grid gap-1 text-sm">
+    <span class="font-medium">Имя *</span>
+    <input name="name" required minlength="2" maxlength="60" autocomplete="name"
+      class="rounded-lg border border-brand-100 px-3 py-2.5 text-base" />
+  </label>
+  <label class="grid gap-1 text-sm">
+    <span class="font-medium">Телефон *</span>
+    <input name="phone" type="tel" required inputmode="tel" autocomplete="tel" maxlength="20"
+      placeholder="+7 7__ ___ __ __" pattern="^(\+7|8)[\s\-\(\)]*7(?:[\s\-\(\)]*\d){9}$"
+      class="rounded-lg border border-brand-100 px-3 py-2.5 text-base" />
+  </label>
+  <label class="grid gap-1 text-sm">
+    <span class="font-medium">Дата *</span>
+    <input name="date" type="date" required class="rounded-lg border border-brand-100 px-3 py-2.5 text-base" />
+  </label>
+  <label class="grid gap-1 text-sm">
+    <span class="font-medium">Время *</span>
+    <input name="time" type="time" required min="08:00" max="22:00" step="900"
+      class="rounded-lg border border-brand-100 px-3 py-2.5 text-base" />
+  </label>
+  <label class="grid gap-1 text-sm">
+    <span class="font-medium">Гостей *</span>
+    <input name="guests" type="number" required min="1" max="40" value="2" inputmode="numeric"
+      class="rounded-lg border border-brand-100 px-3 py-2.5 text-base" />
+  </label>
+  <label class="grid gap-1 text-sm sm:col-span-2">
+    <span class="font-medium">Комментарий</span>
+    <textarea name="comment" rows="3" maxlength="500" placeholder="Например: у окна, детский стульчик"
+      class="rounded-lg border border-brand-100 px-3 py-2.5 text-base"></textarea>
+  </label>
+
+  <!-- Honeypot: спрятан от людей и скринридеров, но виден ботам в HTML -->
+  <div class="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden="true">
+    <label>Компания <input name="company" type="text" tabindex="-1" autocomplete="off" /></label>
+  </div>
+  <input type="hidden" name="ts" value="" />
+
+  <label class="flex items-start gap-2 text-sm sm:col-span-2">
+    <input name="consent" type="checkbox" required class="mt-1 size-4" />
+    <span>Согласен на обработку персональных данных согласно <a class="underline" href="/privacy/">политике конфиденциальности</a> *</span>
+  </label>
+
+  <!-- Сюда Turnstile вставит проверку. В режиме interaction-only большинство людей её даже не увидит. -->
+  <div id="turnstile-slot" class="sm:col-span-2" data-sitekey={siteKey}></div>
+
+  <div class="flex flex-wrap items-center gap-4 sm:col-span-2">
+    <button type="submit" class="rounded-full bg-brand-600 px-6 py-3 font-semibold text-white hover:bg-brand-700 disabled:opacity-60">
+      Забронировать
+    </button>
+    <!-- role="status" — скринридер озвучит результат отправки -->
+    <p id="booking-status" role="status" class="text-sm"></p>
+  </div>
+  <noscript>
+    <p class="text-sm sm:col-span-2">Для онлайн-брони включите JavaScript или позвоните: <a class="underline" href={telHref(settings.phone)}>{settings.phone}</a></p>
+  </noscript>
+</form>
+
+<script>
+  // Клиентская логика формы. Astro собирает её в отдельный .js (не inline) — совместимо со строгим CSP.
+
+  // Минимальное описание API Turnstile, которое нам нужно.
+  type Turnstile = {
+    render: (el: HTMLElement, opts: Record<string, unknown>) => string;
+    reset: (id?: string) => void;
+  };
+  const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+  const RESUBMIT_LOCK_MS = 30_000; // после успешной брони кнопка заблокирована 30 с — защита от дублей
+
+  const form = document.getElementById('booking-form') as HTMLFormElement | null;
+  const statusEl = document.getElementById('booking-status');
+  const slot = document.getElementById('turnstile-slot') as HTMLElement | null;
+
+  if (form && statusEl && slot) {
+    const tsInput = form.elements.namedItem('ts') as HTMLInputElement;
+    const button = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+
+    // Шаг 1. Метка времени загрузки — сервер проверит, что прошло ≥ 3 секунд.
+    tsInput.value = String(Date.now());
+
+    // Шаг 2. Нельзя выбрать прошедшую дату и дату дальше 60 дней (сервер перепроверит по времени Казахстана).
+    const dateInput = form.elements.namedItem('date') as HTMLInputElement;
+    const toISO = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const today = new Date();
+    dateInput.min = toISO(today);
+    dateInput.max = toISO(new Date(today.getTime() + 60 * 864e5));
+
+    const setStatus = (text: string, ok: boolean) => {
+      statusEl.textContent = text; // только textContent — никакого innerHTML
+      statusEl.className = 'text-sm ' + (ok ? 'text-green-700' : 'text-red-700');
+    };
+
+    // Шаг 3. Turnstile: грузим лениво, при первом касании формы.
+    let widgetId: string | undefined;
+    let token = '';
+    let waiters: ((t: string) => void)[] = [];
+    let loading: Promise<void> | null = null;
+
+    const loadTurnstile = (): Promise<void> => {
+      if (loading) return loading;
+      loading = new Promise<void>((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = TURNSTILE_SRC;
+        s.async = true;
+        s.onload = () => resolve();
+        s.onerror = () => { loading = null; reject(new Error('turnstile-load')); };
+        document.head.appendChild(s);
+      }).then(() => {
+        const ts = (window as unknown as { turnstile: Turnstile }).turnstile;
+        widgetId = ts.render(slot, {
+          sitekey: slot.dataset.sitekey,
+          action: 'booking',                // сервер сверит это значение
+          appearance: 'interaction-only',   // показывать виджет, только если нужна проверка
+          language: 'ru',
+          callback: (t: string) => { token = t; waiters.splice(0).forEach((w) => w(t)); },
+          'expired-callback': () => { token = ''; },
+          'error-callback': () => { token = ''; },
+        });
+      });
+      return loading;
+    };
+
+    const getToken = async (timeoutMs = 15_000): Promise<string> => {
+      await loadTurnstile();
+      if (token) return token;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('turnstile-timeout')), timeoutMs);
+        waiters.push((t) => { clearTimeout(timer); resolve(t); });
+      });
+    };
+
+    // Токен одноразовый: после каждой отправки запрашиваем новый.
+    const resetToken = () => {
+      token = '';
+      const ts = (window as unknown as { turnstile?: Turnstile }).turnstile;
+      if (ts && widgetId !== undefined) ts.reset(widgetId);
+    };
+
+    form.addEventListener('focusin', () => { loadTurnstile().catch(() => {}); }, { once: true });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      // Шаг 4. Встроенная HTML5-валидация: подсветит первое неверное поле.
+      if (!form.checkValidity()) {
+        form.reportValidity();
+        return;
+      }
+
+      button.disabled = true; // защита от двойного клика
+      let lock = false;       // true — не разблокировать кнопку сразу (после успеха)
+      setStatus('Проверяем, что вы не робот…', true);
+
+      try {
+        const captcha = await getToken();
+        setStatus('Отправляем…', true);
+
+        // Шаг 5. Отправляем JSON. Сервер сам всё перепроверит.
+        const data = Object.fromEntries(new FormData(form).entries());
+        const res = await fetch('/api/booking', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...data, consent: data.consent === 'on', 'cf-turnstile-response': captcha }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (res.ok) {
+          setStatus('Спасибо! Мы перезвоним для подтверждения брони.', true);
+          form.reset();
+          tsInput.value = String(Date.now());
+          lock = true;
+          setTimeout(() => { button.disabled = false; }, RESUBMIT_LOCK_MS);
+        } else if (res.status === 429) {
+          setStatus('Слишком много попыток. Попробуйте через минуту или позвоните нам.', false);
+        } else {
+          setStatus(typeof body.error === 'string' ? body.error : 'Не удалось отправить. Позвоните нам, пожалуйста.', false);
+        }
+      } catch (err) {
+        const msg = err instanceof Error && err.message.startsWith('turnstile')
+          ? 'Не удалось загрузить проверку. Обновите страницу или позвоните нам.'
+          : 'Нет связи с сервером. Проверьте интернет или позвоните нам.';
+        setStatus(msg, false);
+      } finally {
+        resetToken();
+        if (!lock) button.disabled = false;
+      }
+    });
+  }
+</script>

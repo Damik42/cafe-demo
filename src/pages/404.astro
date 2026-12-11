@@ -1,0 +1,11 @@
+---
+// src/pages/404.astro — Netlify сам отдаёт этот файл на несуществующие адреса.
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Страница не найдена">
+  <section class="mx-auto max-w-xl px-4 py-24 text-center">
+    <h1 class="font-display text-4xl font-bold text-brand-700">404</h1>
+    <p class="mt-4">Такой страницы нет. Зато есть кофе.</p>
+    <a href="/" class="mt-6 inline-block rounded-full bg-brand-600 px-6 py-3 font-semibold text-white">На главную</a>
+  </section>
+</Layout>
