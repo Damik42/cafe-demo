@@ -9,7 +9,7 @@ import tailwindcss from '@tailwindcss/vite';
 import sitemap from '@astrojs/sitemap';
 
 export default defineConfig({
-  site: process.env.SITE_URL || 'https://cafe-demo.netlify.app',
+  site: process.env.SITE_URL || 'https://teply-ugol-karaganda.netlify.app',
   output: 'static',
   integrations: [sitemap()],
   build: {

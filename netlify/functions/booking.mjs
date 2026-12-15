@@ -12,6 +12,11 @@
 //  5) При 429 от Telegram (лимит 20 сообщений/мин в группу) — одна повторная попытка.
 //  6) protect_content (по желанию): бот не сможет переслать старые заявки даже с украденным токеном.
 //
+// v2.1 (по итогам внешнего аудита):
+//  7) Тело читается потоком с лимитом в БАЙТАХ (readBodyCapped, как в appointment.mjs салона).
+//     Раньше без Content-Length (Transfer-Encoding: chunked) проверка заголовка пропускалась
+//     и req.text() читал в память всё подряд. Невалидный UTF-8 теперь — 400.
+//
 // Секреты — ТОЛЬКО в переменных окружения Netlify:
 //   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, TURNSTILE_SECRET_KEY, SITE_URL
 //   (необязательно) TELEGRAM_PROTECT_CONTENT=1
@@ -104,6 +109,35 @@ function normalizePhone(raw) {
   const digits = String(raw ?? '').replace(/\D/g, '');
   const m = digits.match(/^(?:7|8)(7\d{9})$/);
   return m ? `+7${m[1]}` : null;
+}
+
+/**
+ * Читаем тело потоком и обрываем, как только превышен лимит в БАЙТАХ.
+ * Content-Length может не быть (Transfer-Encoding: chunked) — тогда проверка заголовка ничего не даёт.
+ * Возвращает строку, null — если тело больше лимита, undefined — если это не UTF-8.
+ */
+export async function readBodyCapped(req, maxBytes) {
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      // Лимит превышен: отменяем поток, остаток тела не читаем и в память не кладём.
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  try {
+    // fatal: true — битые байты дают ошибку, а не «кракозябры» (U+FFFD) в сообщении Telegram.
+    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+  } catch {
+    return undefined;
+  }
 }
 
 function rateLimitedInMemory(ip) {
@@ -278,9 +312,11 @@ export default async (req, context) => {
   const ip = context?.ip ?? req.headers.get('x-nf-client-connection-ip') ?? 'unknown';
   if (rateLimitedInMemory(ip)) return json(429, { error: 'Слишком много попыток.' });
 
-  // Шаг 5. Читаем тело и считаем БАЙТЫ (кириллица — 2 байта на символ).
-  const raw = await req.text();
-  if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) return json(413, { error: 'Слишком большой запрос.' });
+  // Шаг 5. Читаем тело потоком и считаем БАЙТЫ (кириллица — 2 байта на символ); сверх лимита — обрываем.
+  // Работает и без Content-Length (chunked): шаг 3 тогда ничего не проверяет, а этот — проверяет.
+  const raw = await readBodyCapped(req, MAX_BODY_BYTES);
+  if (raw === null) return json(413, { error: 'Слишком большой запрос.' });
+  if (raw === undefined) return json(400, { error: 'Некорректный запрос.' });
   let body;
   try {
     body = JSON.parse(raw);

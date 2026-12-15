@@ -113,3 +113,47 @@ test('токен не попадает в ответ при ошибке Telegra
   assert.equal(r.status, 502);
   assert.ok(!(await r.text()).includes('SECRET'));
 });
+
+// ---------- Тело без Content-Length (Transfer-Encoding: chunked) ----------
+// Request с ReadableStream в теле не получает заголовок Content-Length — так же, как chunked-запрос на Netlify.
+const streamReq = (stream) =>
+  new Request('https://cafe.example.kz/api/booking', {
+    method: 'POST',
+    headers: { origin: 'https://cafe.example.kz', 'content-type': 'application/json' },
+    body: stream,
+    duplex: 'half', // обязательно для потокового тела в Node
+  });
+
+test('без Content-Length (chunked) больше 4 КБ — 413, и функция не дочитывает тело до конца', async () => {
+  let pulled = 0;
+  const chunk = new TextEncoder().encode('{"comment":"' + 'я'.repeat(500)); // ~1 КБ на кусок
+  const stream = new ReadableStream({
+    // «Бесконечный» поток: 1000 кусков ≈ 1 МБ. Старый код (req.text()) прочитал бы их все.
+    pull(c) { pulled++; if (pulled > 1000) c.close(); else c.enqueue(chunk); },
+  });
+  const r = streamReq(stream);
+  assert.equal(r.headers.get('content-length'), null, 'у запроса не должно быть Content-Length');
+  const res = await handler(r, ctx());
+  assert.equal(res.status, 413);
+  assert.ok(pulled < 20, `прочитано кусков: ${pulled}`);
+});
+
+test('без Content-Length (chunked) нормальная заявка по кускам — проходит', async () => {
+  const bytes = new TextEncoder().encode(JSON.stringify(good()));
+  const parts = [bytes.slice(0, 7), bytes.slice(7, 100), bytes.slice(100)];
+  // Режем и посреди многобайтной кириллицы: склейка до декодирования не должна её ломать.
+  const stream = new ReadableStream({ pull(c) { const p = parts.shift(); if (p) c.enqueue(p); else c.close(); } });
+  const res = await handler(streamReq(stream), ctx());
+  assert.equal(res.status, 200);
+  assert.match(lastTg().text, /Имя: <code>Айгерим<\/code>/);
+});
+
+test('битый UTF-8 — 400, в Telegram ничего не уходит', async () => {
+  const [head, tail] = JSON.stringify({ ...good(), name: 'ЖЖ' }).split('ЖЖ');
+  const enc = new TextEncoder();
+  const bytes = new Uint8Array([...enc.encode(head + 'Ай'), 0xff, 0xfe, ...enc.encode('герим' + tail)]);
+  const before = calls.filter((c) => c.url.includes('api.telegram.org')).length;
+  const res = await handler(req(null, { raw: bytes }), ctx());
+  assert.equal(res.status, 400);
+  assert.equal(calls.filter((c) => c.url.includes('api.telegram.org')).length, before);
+});

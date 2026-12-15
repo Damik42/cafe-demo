@@ -9,11 +9,13 @@
 |---|---|
 | `src/data/*.json` | Весь контент: меню, главная, контакты. Это правит клиент через CMS |
 | `src/assets/uploads/` | Фото. Astro сам делает из них WebP/AVIF нужных размеров |
-| `src/pages/` | Страницы: `/`, `/menu/`, `/privacy/`, 404 |
+| `src/pages/` | Страницы: `/`, `/menu/`, `/privacy/`, 404; `robots.txt.ts` — robots.txt с адресом из `SITE_URL` |
 | `src/components/` | Карточка блюда, форма брони, карта |
 | `netlify/functions/booking.mjs` | Приём брони: проверки, антиспам, отправка в Telegram |
 | `public/admin/` | Decap CMS: `index.html` + `config.yml` (какие поля редактируются) |
 | `netlify.toml` | Сборка, CSP и прочие заголовки безопасности, кеш |
+| `tests/` | Тесты функции брони без сети: `npm test` |
+| `.github/CODEOWNERS` | Чьё одобрение нужно для правок кода и контактов (см. раздел 5) |
 
 ## 1. Запуск на Windows (PowerShell, VS Code)
 
@@ -26,7 +28,7 @@ npm install          # ~1 минута
 npm run dev          # сайт на http://localhost:4321
 ```
 
-Сборка, как на хостинге: `npm run build`, затем `npm run preview`.
+Сборка, как на хостинге: `npm run build`, затем `npm run preview`. Тесты функции брони: `npm test`.
 
 ## 2. CMS локально (без интернета и логина)
 
@@ -64,14 +66,34 @@ npm run dev    # терминал 2
 5. В логе деплоя проверить строку о rate limit для функции `booking` (правило применяется после деплоя).
 6. Проверка заголовков: https://securityheaders.com и PageSpeed: https://pagespeed.web.dev (цель — 90+ на мобильных).
 
-## 5. Перед сдачей клиенту (чек-лист)
+## 5. Защита репозитория (обязательно для сайта клиента)
+
+Git Gateway даёт вошедшему в `/admin/` запись во **весь** репозиторий. Кто узнал пароль клиента — может
+поменять код функции брони или телефон кафе на свой. Защита:
+
+1. `publish_mode: editorial_workflow` в `public/admin/config.yml` уже включён — правки идут через pull request.
+2. **Отдельный GitHub-аккаунт для Git Gateway** (например, `cafe-cms-bot`): пригласите его в репозиторий с правом Write,
+   выпустите у него fine-grained token только на этот репозиторий (Contents и Pull requests: Read and write)
+   и вставьте в Netlify → Identity → Services → Git Gateway. Зачем: Git Gateway действует от имени владельца токена.
+   Если это ваш токен, а вы в списке обхода правил (иначе вы не сможете сами вливать код), — защита не работает.
+3. GitHub → Settings → Rules → Rulesets → New branch ruleset на `main`: Enforcement **Active**;
+   «Require a pull request before merging» с **Required approvals = 0** и галочкой «Require review from Code Owners»;
+   «Block force pushes», «Restrict deletions». Bypass list — **только ваш аккаунт**, бот туда не добавляется.
+4. `.github/CODEOWNERS` уже настроен: код и `src/data/settings.json` (телефон, WhatsApp, часы) — только с вашего
+   одобрения; меню, главная и фото — без него (клиент публикует их сам).
+5. Netlify Identity: Registration — **Invite only**, External providers — выключены. Двухфакторной защиты у Identity
+   нет: попросите клиента поставить длинный уникальный пароль (менеджер паролей).
+
+## 6. Перед сдачей клиенту (чек-лист)
 
 - [ ] `src/data/settings.json`: название, телефон, WhatsApp, адрес, координаты из 2ГИС, ссылка на карточку 2ГИС
-- [ ] `astro.config.mjs` и `public/robots.txt`: домен клиента
+- [ ] `SITE_URL` в Netlify (переменная доступна при сборке): домен клиента — из неё берутся canonical, sitemap и `robots.txt`
 - [ ] Реальные фото (от 1600 px для первого экрана), загрузить через `/admin/`
 - [ ] Время работы в форме (`BookingForm.astro`: `min/max` у времени) и в функции (`booking.mjs`: проверка `08:00–22:00`)
 - [ ] Текст `/privacy/` сверить с юристом
 - [ ] Тестовая бронь дошла в Telegram; повторная 6 раз подряд — получили «слишком много попыток»
+- [ ] `.github/CODEOWNERS`: логин владельца репозитория (2 строки)
+- [ ] Git Gateway — токен бот-аккаунта; ruleset на `main` активен
 
 ## Безопасность: что сделано
 
