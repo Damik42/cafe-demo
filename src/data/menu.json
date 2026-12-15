@@ -3,35 +3,107 @@
     {
       "title": "Завтраки",
       "items": [
-        { "name": "Сырники со сметаной", "description": "Три сырника, сметана, ягодный соус", "price": 2400, "weight": "250 г", "image": "/src/assets/uploads/syrniki.jpg", "featured": true, "available": true },
-        { "name": "Омлет с сыром", "description": "Три яйца, сыр, тосты", "price": 2100, "weight": "280 г", "image": "", "featured": false, "available": true }
+        {
+          "name": "Сырники со сметаной",
+          "description": "Три сырника, сметана, ягодный соус",
+          "price": 2400,
+          "weight": "250 г",
+          "image": "",
+          "featured": true,
+          "available": true
+        },
+        {
+          "name": "Омлет с сыром",
+          "description": "Три яйца, сыр, тосты",
+          "price": 2100,
+          "weight": "280 г",
+          "image": "",
+          "featured": false,
+          "available": true
+        }
       ]
     },
     {
       "title": "Горячие блюда",
       "items": [
-        { "name": "Бешбармак", "description": "Конина и говядина, домашнее тесто, сорпа", "price": 4900, "weight": "450 г", "image": "/src/assets/uploads/beshbarmak.jpg", "featured": true, "available": true },
-        { "name": "Лагман", "description": "Тянутая лапша, говядина, овощи", "price": 3200, "weight": "400 г", "image": "", "featured": false, "available": true }
+        {
+          "name": "Бешбармак",
+          "description": "Конина и говядина, домашнее тесто, сорпа",
+          "price": 4900,
+          "weight": "450 г",
+          "image": "/src/assets/uploads/beshbarmak.jpg",
+          "featured": true,
+          "available": true
+        },
+        {
+          "name": "Лагман",
+          "description": "Тянутая лапша, говядина, овощи",
+          "price": 3200,
+          "weight": "400 г",
+          "image": "",
+          "featured": false,
+          "available": true
+        }
       ]
     },
     {
       "title": "Салаты",
       "items": [
-        { "name": "Салат с курицей", "description": "Микс салатов, курица гриль, черри, пармезан", "price": 2800, "weight": "230 г", "image": "/src/assets/uploads/salad.jpg", "featured": false, "available": true }
+        {
+          "name": "Салат с курицей",
+          "description": "Микс салатов, курица гриль, черри, пармезан",
+          "price": 2800,
+          "weight": "230 г",
+          "image": "/src/assets/uploads/salad.jpg",
+          "featured": false,
+          "available": true
+        }
       ]
     },
     {
       "title": "Выпечка и десерты",
       "items": [
-        { "name": "Баурсаки", "description": "Свежие, с маслом и мёдом", "price": 1200, "weight": "200 г", "image": "/src/assets/uploads/baursaki.jpg", "featured": true, "available": true },
-        { "name": "Чизкейк Нью-Йорк", "description": "Классический, с ягодным соусом", "price": 1900, "weight": "150 г", "image": "/src/assets/uploads/cheesecake.jpg", "featured": false, "available": true }
+        {
+          "name": "Баурсаки",
+          "description": "Свежие, с маслом и мёдом",
+          "price": 1200,
+          "weight": "200 г",
+          "image": "/src/assets/uploads/baursaki.jpg",
+          "featured": true,
+          "available": true
+        },
+        {
+          "name": "Чизкейк Нью-Йорк",
+          "description": "Классический, с ягодным соусом",
+          "price": 1900,
+          "weight": "150 г",
+          "image": "/src/assets/uploads/cheesecake.jpg",
+          "featured": false,
+          "available": true
+        }
       ]
     },
     {
       "title": "Кофе и чай",
       "items": [
-        { "name": "Латте", "description": "300 мл, молоко на выбор", "price": 1400, "weight": "300 мл", "image": "/src/assets/uploads/latte.jpg", "featured": true, "available": true },
-        { "name": "Чай с чабрецом", "description": "Чайник на двоих", "price": 1500, "weight": "800 мл", "image": "", "featured": false, "available": true }
+        {
+          "name": "Латте",
+          "description": "300 мл, молоко на выбор",
+          "price": 1400,
+          "weight": "300 мл",
+          "image": "/src/assets/uploads/latte.jpg",
+          "featured": true,
+          "available": true
+        },
+        {
+          "name": "Чай с чабрецом",
+          "description": "Чайник на двоих",
+          "price": 1500,
+          "weight": "800 мл",
+          "image": "",
+          "featured": false,
+          "available": true
+        }
       ]
     }
   ]
